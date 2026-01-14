@@ -1,0 +1,43 @@
+ANÁLISE COMPLETA - P_RESSEGURO_SEMANAL
+PROBLEMA IDENTIFICADO
+O campo PREMIO não está trazendo dados porque a procedure está buscando o prêmio apenas da tabela 
+CART_CERTIFICADOS (campo cace_mt_prima_pura), mas quando o registro vem de cancelamentos da mesma semana 
+(adicionados pela alteração USEG-1863), esse campo pode estar NULL ou ZERADO.
+
+ CAUSA RAIZ
+Linha 135 da procedure:
+
+CACE.cace_mt_prima_pura  PREMIO,  -- ❌ PROBLEMA!
+
+--------------------------------------------------------------------------
+A alteração USEG-1863 adicionou um UNION ALL que busca cancelamentos (E1) da tabela CART_CERTIFICADOS_ENDOSOS, 
+mas o cursor C1 continua tentando pegar o prêmio da tabela CART_CERTIFICADOS, que para esses casos pode estar:
+
+NULL (nunca foi preenchido)
+ZERADO (cancelamento total)
+DESATUALIZADO (não reflete o valor do endoso)
+--------------------------------------------------------------------------
+SOLUÇÃO APLICADA
+Linha 135 corrigida:
+
+NVL(endo.cacw_mt_prima, CACE.cace_mt_prima_pura)  PREMIO,  -- ✅ CORRIGIDO!
+
+
+
+A função NVL busca o prêmio em ordem de prioridade:
+
+Primeiro tenta buscar do endoso (endo.cacw_mt_prima)
+Se o endoso não tiver, usa do certificado (CACE.cace_mt_prima_pura)
+--------------------------------------------------------------------------
+
+URGENTE - Executar TESTE 4 para confirmar o nome correto do campo de prêmio em CART_CERTIFICADOS_ENDOSOS:
+
+SELECT column_name, data_type
+   FROM all_tab_columns
+   WHERE table_name = 'CART_CERTIFICADOS_ENDOSOS'
+     AND owner = 'NXADM'
+     AND column_name LIKE '%PRIMA%';
+	 
+Executar os testes em ambiente de desenvolvimento (arquivo TESTES_P_RESSEGURO_SEMANAL.sql)
+Ajustar o nome do campo na procedure corrigida, se necessário (caso não seja cacw_mt_prima)
+Seguir o GUIA_IMPLEMENTACAO.md para deploy controlado	 
